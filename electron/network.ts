@@ -130,7 +130,7 @@ export interface DownloadableItem {
 }
 
 /**
- * Allows only the two file types the app exports (.json backup, .xlsx report) and sets the save
+ * Allows only the file types the app exports (.json backup, .xlsx and .pdf report) and sets the save
  * dialog filter; cancels any other download.
  */
 export function configureDownload(item: DownloadableItem): boolean {
@@ -139,6 +139,13 @@ export function configureDownload(item: DownloadableItem): boolean {
     item.setSaveDialogOptions({
       title: 'Guardar como',
       filters: [{ name: 'Libro de Excel', extensions: ['xlsx'] }],
+    });
+    return true;
+  }
+  if (extension === '.pdf') {
+    item.setSaveDialogOptions({
+      title: 'Guardar como',
+      filters: [{ name: 'Documento PDF', extensions: ['pdf'] }],
     });
     return true;
   }

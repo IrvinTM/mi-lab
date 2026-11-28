@@ -125,4 +125,65 @@ describe('ReportsPage', () => {
     await user.click(downloadButton());
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
+
+  it('browser: prints the paper report and removes it after printing', async () => {
+    const user = userEvent.setup();
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {
+      // The paper version is in the page when the dialog opens.
+      expect(document.querySelector('[data-print="report"]')).not.toBeNull();
+    });
+    setup(withMovements());
+    expect(document.querySelector('[data-print="report"]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Imprimir o guardar PDF' }));
+    expect(print).toHaveBeenCalledOnce();
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    expect(document.querySelector('[data-print="report"]')).toBeNull();
+  });
+
+  describe('desktop', () => {
+    afterEach(() => {
+      delete window.miLabDesktop;
+    });
+
+    function withBridge(printToPdf: () => Promise<unknown>) {
+      window.miLabDesktop = {
+        backup: vi.fn(),
+        printToPdf: printToPdf as never,
+      };
+    }
+
+    it('saves the PDF printed by the main process with the report file name', async () => {
+      const user = userEvent.setup();
+      const printToPdf = vi.fn(async () => {
+        expect(document.querySelector('[data-print="report"]')).not.toBeNull();
+        return { ok: true, data: new Uint8Array([37, 80, 68, 70]) };
+      });
+      withBridge(printToPdf);
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+      setup(withMovements());
+      await user.click(screen.getByRole('button', { name: 'Descargar informe (PDF)' }));
+      expect(
+        await screen.findByText('Informe descargado · mi-lab-informe-2026-11-01_2026-11-13.pdf'),
+      ).toBeInTheDocument();
+      expect(printToPdf).toHaveBeenCalledOnce();
+      expect(print).not.toHaveBeenCalled();
+      expect(mocks.build).not.toHaveBeenCalled();
+      const blob = vi.mocked(URL.createObjectURL).mock.calls[0]![0] as Blob;
+      expect(blob.type).toBe('application/pdf');
+      expect(document.querySelector('[data-print="report"]')).toBeNull();
+    });
+
+    it('shows a recoverable alert when the PDF fails', async () => {
+      const user = userEvent.setup();
+      withBridge(async () => ({ ok: false, error: 'No se pudo generar el PDF.' }));
+      setup(withMovements());
+      await user.click(screen.getByRole('button', { name: 'Descargar informe (PDF)' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo generar el PDF');
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Descargar informe (PDF)' })).toBeEnabled();
+      expect(document.querySelector('[data-print="report"]')).toBeNull();
+    });
+  });
 });

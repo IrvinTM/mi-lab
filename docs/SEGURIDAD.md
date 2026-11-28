@@ -74,7 +74,10 @@ validado campo a campo, sin telemetría ni `crashReporter`.
   `mi-lab.db-shm`). La abre solo el proceso principal con `node:sqlite`, el SQLite que trae
   Electron: **ninguna dependencia nueva** ni módulo nativo.
 - **Canal IPC nuevo:** `mi-lab:db-load`, `mi-lab:db-save` y `mi-lab:db-clear` (`ipcRenderer.invoke`),
-  más `mi-lab:flush-request`/`mi-lab:flush-done` para guardar lo pendiente al cerrar. El preload
+  más `mi-lab:flush-request`/`mi-lab:flush-done` para guardar lo pendiente al cerrar. Desde T8.6,
+  `mi-lab:print-pdf` (sin argumentos, origen verificado): imprime la propia página con
+  `printToPDF` y devuelve los bytes; no escribe archivos ni lee datos (la descarga `.pdf` pasa por
+  el mismo "Guardar como" que el `.xlsx`). El preload
   sigue sin acceso a archivos: solo reenvía. En el proceso principal **cada petición** comprueba que
   venga de la página de la app (`isAppUrl(event.senderFrame.url)`); `save` acepta solo texto ≤ 20 MB
   que sea un objeto JSON. Las consultas SQL son fijas y con parámetros (`?`): ningún texto de la

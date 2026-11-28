@@ -22,6 +22,10 @@ export type DbResponse = { ok: true } | { ok: false; error: string };
 export const DB_LOAD_CHANNEL = 'mi-lab:db-load';
 export const DB_SAVE_CHANNEL = 'mi-lab:db-save';
 export const DB_CLEAR_CHANNEL = 'mi-lab:db-clear';
+/** The page as a PDF (`webContents.printToPDF`, print styles); the page saves it as a download. */
+export type PdfResponse = { ok: true; data: Uint8Array } | { ok: false; error: string };
+export const PRINT_PDF_CHANNEL = 'mi-lab:print-pdf';
+
 /** Main → page: write pending changes now, the window is closing. */
 export const FLUSH_REQUEST_CHANNEL = 'mi-lab:flush-request';
 /** Page → main: pending changes are written (or the page gave up); the window may close. */

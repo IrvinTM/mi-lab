@@ -93,6 +93,9 @@ Pantalla **Informes**.
    *Existencias*, *Lotes*) con filtros y encabezado fijo. En *Por producto*, inicial + entradas −
    salidas ± ajustes − bajas = final.
 
+4. Pulsa **Descargar informe (PDF)**: el mismo informe listo para imprimir o archivar, con el
+   cuadre por área, las entradas, las salidas, las existencias y los lotes en tablas legibles.
+
 > Mensaje: "El informe mensual sale en un clic y cuadra con el kardex."
 
 ## Extras si hay tiempo

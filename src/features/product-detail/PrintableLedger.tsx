@@ -46,7 +46,7 @@ interface PrintableLedgerProps {
 
 /**
  * The kardex as a paper stock-control card (MINSAL "Tarjeta de control de existencias").
- * Hidden on screen; `@media print` in `global.css` shows only this card (`data-print="card"`).
+ * Hidden on screen; `@media print` in `global.css` shows only this card (`data-print-root`).
  * It is `aria-hidden` because it duplicates the on-screen table.
  */
 export function PrintableLedger({ row, rows, from, to, fundingSources }: PrintableLedgerProps) {
@@ -68,6 +68,7 @@ export function PrintableLedger({ row, rows, from, to, fundingSources }: Printab
   return (
     <div
       data-print="card"
+      data-print-root=""
       aria-hidden="true"
       className="hidden text-footnote text-label print:block"
     >

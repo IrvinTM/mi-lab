@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { CircleAlert, FileSpreadsheet } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { CircleAlert, FileSpreadsheet, FileText } from 'lucide-react';
 import { currentMonthRange, isValidISODate, monthRange, previousMonthRange } from '@/domain/dates';
 import { buildReport, type ReportData, type TypeTotals } from '@/domain/report';
 import type { ISODate } from '@/domain/types';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
+import { isDesktop } from '@/state/autoBackup';
 import { useToday } from '@/state/selectors';
 import { useInventoryStore } from '@/state/store';
 import {
@@ -18,6 +20,7 @@ import {
   useToast,
 } from '@/ui';
 import { downloadBytes } from '../shared/download';
+import { PrintableReport } from './PrintableReport';
 import { SetupGuide } from '../shared/SetupGuide';
 import { useIsEmptyInventory } from '../shared/useIsEmptyInventory';
 
@@ -31,6 +34,11 @@ const MODES = [
 ] as const;
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** `mi-lab-informe-<desde>_<hasta>.pdf`, like the Excel file. */
+function pdfFileName(from: ISODate, to: ISODate): string {
+  return `mi-lab-informe-${from}_${to}.pdf`;
+}
 
 interface Resolved {
   range?: { from: ISODate; to: ISODate };
@@ -119,7 +127,10 @@ export function ReportsPage() {
   const [month, setMonth] = useState(today.slice(0, 7));
   const [from, setFrom] = useState(currentMonthRange(today).from);
   const [to, setTo] = useState(today);
-  const [generating, setGenerating] = useState(false);
+  const [generating, setGenerating] = useState<'xlsx' | 'pdf' | null>(null);
+  /** The report being printed: the paper version is only in the page while it prints. */
+  const [printing, setPrinting] = useState<ReportData | null>(null);
+  const desktop = isDesktop();
   const [failure, setFailure] = useState<string | null>(null);
 
   const { range, error } = resolvePeriod(mode, today, month, from, to);
@@ -133,7 +144,7 @@ export function ReportsPage() {
 
   const download = async () => {
     if (!report) return;
-    setGenerating(true);
+    setGenerating('xlsx');
     setFailure(null);
     try {
       // Loaded on demand: the XLSX library stays out of the initial bundle.
@@ -145,7 +156,35 @@ export function ReportsPage() {
     } catch {
       setFailure('No se pudo generar el informe. Inténtalo de nuevo.');
     } finally {
-      setGenerating(false);
+      setGenerating(null);
+    }
+  };
+
+  // Desktop: Chromium prints the page to PDF in the main process and the file is saved like the
+  // Excel one ("Guardar como"). Browser: the print dialog, where "Guardar como PDF" is a printer.
+  const downloadPdf = async () => {
+    if (!report) return;
+    setFailure(null);
+    // Commit the paper version to the page before printing it.
+    flushSync(() => setPrinting(report));
+    const bridge = window.miLabDesktop;
+    if (!bridge?.printToPdf) {
+      window.addEventListener('afterprint', () => setPrinting(null), { once: true });
+      window.print();
+      return;
+    }
+    setGenerating('pdf');
+    try {
+      const response = await bridge.printToPdf();
+      if (!response.ok) throw new Error(response.error);
+      const fileName = pdfFileName(report.period.from, report.period.to);
+      downloadBytes(new Uint8Array(response.data), fileName, 'application/pdf');
+      toast.show({ message: `Informe descargado · ${fileName}` });
+    } catch {
+      setFailure('No se pudo generar el PDF. Inténtalo de nuevo.');
+    } finally {
+      setPrinting(null);
+      setGenerating(null);
     }
   };
 
@@ -193,16 +232,34 @@ export function ReportsPage() {
           {report ? <Summary report={report} /> : null}
 
           <div className="flex flex-col gap-3">
-            <div>
+            <div className="flex flex-col gap-3 sheet:flex-row">
               <Button
+                icon={FileText}
+                loading={generating === 'pdf'}
+                disabled={!report || generating !== null}
+                onClick={() => void downloadPdf()}
+              >
+                {generating === 'pdf'
+                  ? 'Generando…'
+                  : desktop
+                    ? 'Descargar informe (PDF)'
+                    : 'Imprimir o guardar PDF'}
+              </Button>
+              <Button
+                variant="tinted"
                 icon={FileSpreadsheet}
-                loading={generating}
-                disabled={!report}
+                loading={generating === 'xlsx'}
+                disabled={!report || generating !== null}
                 onClick={() => void download()}
               >
-                {generating ? 'Generando…' : 'Descargar informe (Excel)'}
+                {generating === 'xlsx' ? 'Generando…' : 'Descargar informe (Excel)'}
               </Button>
             </div>
+            <p className="text-footnote text-label-secondary">
+              El PDF trae el cuadre por producto, las entradas y salidas con su lote, los ajustes y
+              bajas, las existencias y los lotes a la fecha de corte, listo para imprimir o
+              archivar.
+            </p>
             <p role="status" aria-live="polite" className="sr-only">
               {generating ? 'Generando el informe…' : ''}
             </p>
@@ -213,6 +270,7 @@ export function ReportsPage() {
               </p>
             ) : null}
           </div>
+          {printing ? <PrintableReport report={printing} /> : null}
         </div>
       )}
     </>

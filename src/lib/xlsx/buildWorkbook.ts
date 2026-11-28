@@ -1,9 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import writeExcelFile from 'write-excel-file/universal';
-import type { ExpiryStatus } from '@/domain/expiry';
-import type { ReorderStatus } from '@/domain/reorder';
 import type { ReportData } from '@/domain/report';
 import type { ISODate, MovementType } from '@/domain/types';
+import { EXPIRY_STATUS, MOVEMENT_TYPE, REORDER_STATUS } from '@/lib/reportLabels';
 
 /**
  * Turns the period report (`domain/report.ts`) into the .xlsx of PLAN §8.4. One flat table per
@@ -19,25 +18,6 @@ const CURRENCY_FORMAT = '"$"#,##0.00';
 /** Excel's hard limit for the text of one cell. Longer text is truncated (see `cleanText`). */
 export const MAX_CELL_TEXT = 32_767;
 
-const MOVEMENT_TYPE: Record<MovementType, string> = {
-  receipt: 'Entrada',
-  issue: 'Salida',
-  adjustment: 'Ajuste',
-  expiry_writeoff: 'Baja por vencimiento',
-};
-const EXPIRY_STATUS: Record<ExpiryStatus, string> = {
-  expired: 'Vencido',
-  critical: 'Crítico',
-  warning: 'Por vencer',
-  ok: 'Vigente',
-};
-const REORDER_STATUS: Record<ReorderStatus, string> = {
-  out: 'Agotado',
-  reorder: 'Comprar',
-  excess: 'Sobre el máximo',
-  ok: 'Stock suficiente',
-  unknown: 'Sin consumo configurado',
-};
 const CONSUMPTION_SOURCE = { calculated: 'Calculado', manual: 'Manual' } as const;
 
 /** Business date → Date at UTC midnight, so no time zone can move the day (never `new Date(iso)`). */

@@ -19,9 +19,11 @@ import {
   DB_SAVE_CHANNEL,
   FLUSH_DONE_CHANNEL,
   FLUSH_REQUEST_CHANNEL,
+  PRINT_PDF_CHANNEL,
   type BackupResponse,
   type DbLoadResponse,
   type DbResponse,
+  type PdfResponse,
 } from './api';
 import {
   configureDownload,
@@ -176,7 +178,7 @@ function start(): void {
   session.defaultSession.setPermissionCheckHandler(() => false);
 
   // No handler sets a save path, so Electron shows the native "Guardar como" dialog for the
-  // backup (.json) and report (.xlsx) downloads; any other extension is cancelled.
+  // backup (.json) and report (.xlsx, .pdf) downloads; any other extension is cancelled.
   session.defaultSession.on('will-download', (_event, item) => {
     configureDownload(item);
   });
@@ -214,6 +216,23 @@ function start(): void {
   ipcMain.handle(DB_CLEAR_CHANNEL, (event): DbResponse =>
     fromApp(event) ? clearRequest(inventoryDb, inventoryDbError) : refused,
   );
+
+  // Read-only: prints the page that asks (its `@media print` styles) and returns the bytes; the
+  // page then saves them through the usual download ("Guardar como"). Nothing is written here.
+  ipcMain.handle(PRINT_PDF_CHANNEL, async (event): Promise<PdfResponse> => {
+    if (!fromApp(event)) return refused;
+    try {
+      const data = await event.sender.printToPDF({
+        pageSize: 'Letter',
+        landscape: true,
+        printBackground: true,
+        preferCSSPageSize: false,
+      });
+      return { ok: true, data: new Uint8Array(data) };
+    } catch {
+      return { ok: false, error: 'No se pudo generar el PDF.' };
+    }
+  });
 
   hardenWebContents();
   Menu.setApplicationMenu(buildMenu());

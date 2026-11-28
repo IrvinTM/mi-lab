@@ -13,12 +13,16 @@ export interface AutoBackupStatus {
   database?: string;
 }
 
+export type PdfResponse = { ok: true; data: Uint8Array } | { ok: false; error: string };
+
 type BridgeResponse = { ok: true; status: AutoBackupStatus } | { ok: false; error: string };
 
 /** Exposed by the Electron preload as `window.miLabDesktop`; absent in the browser. */
 export interface DesktopBridge {
   /** Saves today's automatic backup, or only reports the last one when `text` is `null`. */
   backup(text: string | null): Promise<BridgeResponse>;
+  /** The current page as a PDF (its print styles); absent in versions before 1.0.4. */
+  printToPdf?(): Promise<PdfResponse>;
   /** The inventory database (absent in versions before T9.4). */
   db?: DesktopDatabaseBridge;
 }

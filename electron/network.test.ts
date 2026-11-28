@@ -102,7 +102,7 @@ describe('desktop network isolation', () => {
     expect(HOST_RESOLVER_RULES).toBe('MAP * ~NOTFOUND , EXCLUDE mi-lab');
   });
 
-  it('allows only .json and .xlsx downloads and cancels everything else', () => {
+  it('allows only .json, .xlsx and .pdf downloads and cancels everything else', () => {
     const makeItem = (filename: string) => ({
       getFilename: () => filename,
       setSaveDialogOptions: vi.fn(),
@@ -125,6 +125,14 @@ describe('desktop network isolation', () => {
       filters: [{ name: 'Libro de Excel', extensions: ['xlsx'] }],
     });
 
+    const pdf = makeItem('mi-lab-informe-2026-11-01_2026-11-27.pdf');
+    expect(configureDownload(pdf)).toBe(true);
+    expect(pdf.cancel).not.toHaveBeenCalled();
+    expect(pdf.setSaveDialogOptions).toHaveBeenCalledWith({
+      title: 'Guardar como',
+      filters: [{ name: 'Documento PDF', extensions: ['pdf'] }],
+    });
+
     for (const bad of [
       'payload.exe',
       'pagina.html',
@@ -132,6 +140,7 @@ describe('desktop network isolation', () => {
       'tabla.csv',
       'viejo.xls',
       'respaldo.json.exe',
+      'informe.pdf.exe',
       'sin-extension',
       '',
     ]) {

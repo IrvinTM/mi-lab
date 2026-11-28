@@ -5,6 +5,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('miLabDesktop', {
   /** Saves today's automatic backup (`text` = the serialized JSON) or, with `null`, only reports the last one. */
   backup: (text: string | null): Promise<unknown> => ipcRenderer.invoke('mi-lab:backup', text),
+  /** The current page printed to PDF with its print styles (Letter, landscape). */
+  printToPdf: (): Promise<unknown> => ipcRenderer.invoke('mi-lab:print-pdf'),
   /** The inventory database (SQLite in the main process). */
   db: {
     /** The stored inventory as JSON text (`null` when empty). */

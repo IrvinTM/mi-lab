@@ -444,6 +444,51 @@ check('created product is in SQLite', (await dbText())?.includes(SMOKE_PRODUCT))
     await ev(`document.body.innerText.includes(${JSON.stringify(EDITED_LOT)})`),
   );
 }
+// PDF report (Informes): the button prints the page in the main process (printToPDF) and saves it
+// as a download. The anchor click is swallowed (no "Guardar como" dialog in CI) and the bytes are
+// read from the Blob. Read-only: the database must be exactly the same afterwards.
+{
+  const before = await dbText();
+  await goto('/informes');
+  const pdf = await ev(`new Promise((resolve) => {
+    const original = URL.createObjectURL;
+    const originalClick = HTMLAnchorElement.prototype.click;
+    const restore = () => {
+      URL.createObjectURL = original;
+      HTMLAnchorElement.prototype.click = originalClick;
+    };
+    let name = '';
+    HTMLAnchorElement.prototype.click = function () { name = this.download; };
+    URL.createObjectURL = (blob) => {
+      blob.arrayBuffer().then((buffer) => {
+        restore();
+        const bytes = new Uint8Array(buffer);
+        resolve({ size: bytes.length, head: String.fromCharCode(...bytes.slice(0, 5)), type: blob.type, name });
+      });
+      return 'blob:smoke';
+    };
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Descargar informe (PDF)');
+    if (!button) { restore(); return resolve({ error: 'no button: ' + document.body.innerText.slice(0, 200) }); }
+    button.click();
+    setTimeout(() => { restore(); resolve({ error: 'timeout' }); }, 30000);
+  })`);
+  check(
+    'PDF report generated (%PDF, application/pdf)',
+    pdf?.head === '%PDF-' && pdf.type === 'application/pdf' && pdf.size > 5_000,
+    pdf,
+  );
+  check(
+    'PDF report file name',
+    /^mi-lab-informe-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.pdf$/.test(pdf?.name ?? ''),
+    pdf,
+  );
+  await sleep(500);
+  check(
+    'PDF report: paper version removed from the page',
+    !(await ev(`!!document.querySelector('[data-print="report"]')`)),
+  );
+  check('PDF report does not change the database', (await dbText()) === before);
+}
 const errs = startupErrors().filter(
   (e) => !/example\.com|json\/list|json\/version|etc\/passwd|package\.json|main\.exe/.test(e),
 );
