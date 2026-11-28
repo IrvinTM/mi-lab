@@ -2,11 +2,12 @@
 // filled with data, then the new installer goes over it. Nothing the user had may change.
 //
 //   node scripts/upgrade-test.mjs seed   <mi-lab.db>              writes a realistic inventory into
-//                                                                 a database of schema version 1
+//                                                                 the v1 tables of the released database
 //   node scripts/upgrade-test.mjs dump   <mi-lab.db> <out.json>   exact copy of every v1 table
 //   node scripts/upgrade-test.mjs verify <mi-lab.db> <before.json> <version>
 //        the database is at schema <version>, intact (integrity and foreign keys), its v1 tables
-//        are identical to <before.json>, and `mi-lab.db.v1.bak` holds the data exactly as it was.
+//        are identical to <before.json>, and when the schema changed `mi-lab.db.v<old>.bak` holds the
+//        data exactly as it was.
 //
 // Only node:sqlite (built into Node 22+); never run it while the app has the database open.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -239,13 +240,13 @@ function same(label, actual, expected) {
 
 if (command === 'seed') {
   const db = open(file);
-  check(
-    'database is schema version 1 (created by the released app)',
-    version(db) === 1,
-    version(db),
-  );
+  // The released app may already be at a newer schema (1.0.3 creates v2): the data goes into the
+  // v1 tables, which every later schema keeps.
+  check('database has a schema (created by the released app)', version(db) >= 1, version(db));
   const rows = inventory();
   db.exec('BEGIN IMMEDIATE');
+  if (db.prepare("SELECT name FROM sqlite_schema WHERE name = 'lot_changes'").get())
+    db.exec('DELETE FROM lot_changes');
   for (const table of Object.keys(V1_TABLES).reverse()) db.exec(`DELETE FROM ${table}`);
   for (const [table, list] of Object.entries(rows)) {
     const columns = V1_TABLES[table];
