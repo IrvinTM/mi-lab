@@ -43,7 +43,16 @@ export function LotsSection({ row, today, settings, fundingSources }: LotsSectio
       size="sm"
       variant="plain"
       aria-label={`Editar el lote ${lot.lotNumber}`}
-      onClick={() => requestEdit({ lot, productName: row.product.name, unit: row.product.unit })}
+      onClick={() =>
+        requestEdit({
+          lot,
+          productName: row.product.name,
+          unit: row.product.unit,
+          ...(row.product.unitsPerPackage !== undefined
+            ? { unitsPerPackage: row.product.unitsPerPackage }
+            : {}),
+        })
+      }
     >
       Editar
     </Button>
