@@ -8,6 +8,14 @@ export function parseDecimal(text: string): number | null {
   return /^\d*\.?\d+$|^\d+\.$/.test(clean) ? Number(clean) : Number.NaN;
 }
 
+/** What a quantity or price typed in a form refers to: one base unit or one package. */
+export type QuantityUnit = 'base' | 'package';
+
+/** A price typed per `unit` as USD per base unit (prices are always stored per base unit). */
+export function pricePerBase(price: number, unit: QuantityUnit, perPackage?: number): number {
+  return unit === 'package' && perPackage !== undefined ? price / perPackage : price;
+}
+
 /** Closes a sheet route: back if there is history to go back to, otherwise to the home page. */
 export function useCloseSheet(): () => void {
   const navigate = useNavigate();

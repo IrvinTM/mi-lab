@@ -75,6 +75,29 @@ describe('ReceivePage', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/inicio');
   });
 
+  it('takes the price per box when the quantity is in boxes, and shows the total', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('N.º de lote'), 'LT555009');
+    setDate('Vencimiento', '2027-09-01');
+    await user.type(screen.getByLabelText('Cantidad'), '2');
+    await user.type(screen.getByLabelText(/Precio unitario/), '0.5');
+    expect(screen.getByText('Total: $1.00')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Unidad de la cantidad'), 'package');
+    const price = screen.getByLabelText('Precio por caja (USD por caja de 24)');
+    await user.clear(price);
+    await user.type(price, '23,05');
+    expect(screen.getByText('= $0.96 por prueba · Total: $46.10')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Registrar entrada' }));
+
+    const { data } = useInventoryStore.getState();
+    const lot = data.lots.find((l) => l.lotNumber === 'LT555009')!;
+    expect(lot.unitPrice).toBeCloseTo(23.05 / 24, 10);
+    expect(lotBalance(lot, data.movements)).toBe(48);
+    expect(lotBalance(lot, data.movements) * lot.unitPrice!).toBeCloseTo(46.1, 10);
+  });
+
   it('"Deshacer" removes the receipt and the lot it created', async () => {
     const user = userEvent.setup();
     renderPage();

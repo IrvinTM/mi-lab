@@ -514,6 +514,28 @@ describe('inventory actions on the detail page', () => {
       expect(state().lots.find((l) => l.id === 'l-a')?.expiryDate).toBe('2026-11-01');
     });
 
+    it('corrects the price per box and keeps it when only the unit changes', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const dialog = await open(user);
+      await user.type(within(dialog).getByLabelText('Motivo de la corrección'), 'Según factura');
+      await user.selectOptions(within(dialog).getByLabelText('Precio por'), 'package');
+      const price = within(dialog).getByLabelText('Precio por caja (USD por caja de 24)');
+      expect(price).toHaveValue('12');
+      await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+      expect(within(dialog).getByText('No hay cambios que guardar.')).toBeInTheDocument();
+
+      await user.clear(price);
+      await user.type(price, '23.05');
+      expect(within(dialog).getByText(/^= \$0\.96 por prueba\./)).toBeInTheDocument();
+      await user.selectOptions(within(dialog).getByLabelText('Precio por'), 'base');
+      expect(within(dialog).getByLabelText(/Precio unitario/)).toHaveValue('0.960417');
+      await user.selectOptions(within(dialog).getByLabelText('Precio por'), 'package');
+      expect(price).toHaveValue('23.05');
+      await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+      expect(state().lots.find((l) => l.id === 'l-a')?.unitPrice).toBeCloseTo(23.05 / 24, 10);
+    });
+
     it('is offered on expired lots too', () => {
       renderPage();
       expect(screen.getByRole('button', { name: 'Editar el lote LT-OLD' })).toBeInTheDocument();

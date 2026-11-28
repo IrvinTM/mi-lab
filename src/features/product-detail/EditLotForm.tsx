@@ -8,13 +8,19 @@ import { useToday } from '@/state/selectors';
 import { useInventoryStore } from '@/state/store';
 import { Button, DateField, List, ListRow, Select, TextField, useToast } from '@/ui';
 import { FormError } from '../shared/FormError';
-import { parseDecimal, useFocusFirstInvalid } from '../shared/forms';
+import {
+  parseDecimal,
+  pricePerBase,
+  useFocusFirstInvalid,
+  type QuantityUnit,
+} from '../shared/forms';
 import { sourceName } from './sourceName';
 
 export interface EditLotTarget {
   lot: Lot;
   productName: string;
   unit: string;
+  unitsPerPackage?: number;
 }
 
 const FIELD_LABELS: Record<LotField, string> = {
@@ -64,7 +70,12 @@ function LotHistory({
   );
 }
 
-const priceText = (price: number | undefined): string => (price === undefined ? '' : String(price));
+/** A base-unit price as text in `unit`, rounded to 6 decimals so a box price reads "23.05". */
+function priceText(price: number | undefined, unit: QuantityUnit, perPackage?: number): string {
+  if (price === undefined) return '';
+  const value = unit === 'package' && perPackage !== undefined ? price * perPackage : price;
+  return String(Math.round(value * 1e6) / 1e6);
+}
 
 /**
  * "Editar lote": corrects the lot number, expiry date, price and source of a received lot, with a
@@ -78,7 +89,11 @@ export function EditLotForm({ target, onClose }: { target: EditLotTarget; onClos
   const today = useToday();
   const [lotNumber, setLotNumber] = useState(lot.lotNumber);
   const [expiryDate, setExpiryDate] = useState(lot.expiryDate);
-  const [price, setPrice] = useState(priceText(lot.unitPrice));
+  const perPackage = target.unitsPerPackage;
+  const [priceUnit, setPriceUnit] = useState<QuantityUnit>('base');
+  const [price, setPrice] = useState(priceText(lot.unitPrice, 'base'));
+  // The exact price behind text the form filled in (rounded), so it survives unit changes.
+  const [shownPrice, setShownPrice] = useState({ text: price, value: lot.unitPrice ?? null });
   const [sourceCode, setSourceCode] = useState(
     lot.sourceCode === undefined ? '' : String(lot.sourceCode),
   );
@@ -87,7 +102,23 @@ export function EditLotForm({ target, onClose }: { target: EditLotTarget; onClos
   const [confirmedWarning, setConfirmedWarning] = useState(false);
   const { ref: formRef, focusFirstInvalid } = useFocusFirstInvalid();
 
-  const unitPrice = parseDecimal(price);
+  // Untouched text keeps the exact price, so changing only the unit records no change.
+  const typedPrice = parseDecimal(price);
+  const unitPrice =
+    price.trim() === shownPrice.text
+      ? shownPrice.value
+      : typedPrice === null || Number.isNaN(typedPrice)
+        ? typedPrice
+        : pricePerBase(typedPrice, priceUnit, perPackage);
+  const changePriceUnit = (next: QuantityUnit) => {
+    // The typed price keeps its value: 0.96 per test becomes 23.05 per box of 24.
+    if (unitPrice !== null && !Number.isNaN(unitPrice)) {
+      const text = priceText(unitPrice, next, perPackage);
+      setPrice(text);
+      setShownPrice({ text, value: unitPrice });
+    }
+    setPriceUnit(next);
+  };
   const input = {
     lotNumber,
     expiryDate,
@@ -159,6 +190,35 @@ export function EditLotForm({ target, onClose }: { target: EditLotTarget; onClos
           }}
           error={shown('expiryDate')}
         />
+        <TextField
+          label={
+            priceUnit === 'package'
+              ? `Precio por caja (USD por caja de ${perPackage})`
+              : `Precio unitario (USD por ${target.unit})`
+          }
+          value={price}
+          onChange={setPrice}
+          maxLength={LIMITS.shortText}
+          inputMode="decimal"
+          placeholder="0.00"
+          help={
+            priceUnit === 'package' && unitPrice !== null && !Number.isNaN(unitPrice)
+              ? `= ${formatCurrency(unitPrice)} por ${target.unit}. Se aplica a todas las entradas y salidas de este lote.`
+              : 'Se aplica a todas las entradas y salidas de este lote.'
+          }
+          error={shown('unitPrice')}
+        />
+        {perPackage !== undefined ? (
+          <Select
+            label="Precio por"
+            value={priceUnit}
+            onChange={(value) => changePriceUnit(value as QuantityUnit)}
+            options={[
+              { value: 'base', label: target.unit === 'prueba' ? 'Prueba' : 'Unidad' },
+              { value: 'package', label: `Caja de ${perPackage}` },
+            ]}
+          />
+        ) : null}
         <Select
           label="Procedencia"
           value={sourceCode}
@@ -169,16 +229,6 @@ export function EditLotForm({ target, onClose }: { target: EditLotTarget; onClos
             label: `${source.code} · ${source.name}`,
           }))}
           error={shown('sourceCode')}
-        />
-        <TextField
-          label={`Precio unitario (USD por ${target.unit})`}
-          value={price}
-          onChange={setPrice}
-          maxLength={LIMITS.shortText}
-          inputMode="decimal"
-          placeholder="0.00"
-          help="Se aplica a todas las entradas y salidas de este lote."
-          error={shown('unitPrice')}
         />
       </div>
       <TextField

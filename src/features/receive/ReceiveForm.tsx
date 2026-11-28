@@ -3,12 +3,17 @@ import { daysUntil } from '@/domain/dates';
 import { LIMITS } from '@/domain/limits';
 import { productStock } from '@/domain/stock';
 import { findExistingLot, validateReceipt } from '@/domain/validation';
-import { formatDate, formatQuantity } from '@/lib/format';
+import { formatCurrency, formatDate, formatQuantity } from '@/lib/format';
 import { useToday } from '@/state/selectors';
 import { useInventoryStore } from '@/state/store';
 import { Button, DateField, NumberField, Select, TextField, useToast } from '@/ui';
 import { FormError } from '../shared/FormError';
-import { parseDecimal, useFocusFirstInvalid } from '../shared/forms';
+import {
+  parseDecimal,
+  pricePerBase,
+  useFocusFirstInvalid,
+  type QuantityUnit,
+} from '../shared/forms';
 import { ProductPicker } from '../shared/ProductPicker';
 
 interface ReceiveFormProps {
@@ -16,8 +21,6 @@ interface ReceiveFormProps {
   onDone: () => void;
   onCancel: () => void;
 }
-
-type QuantityUnit = 'base' | 'package';
 
 /** "Registrar entrada": a lot with its expiry date, source, quantity and price. */
 export function ReceiveForm({ initialProductId = '', onDone, onCancel }: ReceiveFormProps) {
@@ -45,7 +48,12 @@ export function ReceiveForm({ initialProductId = '', onDone, onCancel }: Receive
   const perPackage = product?.unitsPerPackage;
   const usesPackages = quantityUnit === 'package' && perPackage !== undefined;
   const baseQuantity = quantity === null ? null : usesPackages ? quantity * perPackage : quantity;
-  const unitPrice = parseDecimal(price);
+  // The price follows the unit of the quantity: per box when the quantity is in boxes.
+  const typedPrice = parseDecimal(price);
+  const unitPrice =
+    typedPrice === null || Number.isNaN(typedPrice)
+      ? typedPrice
+      : pricePerBase(typedPrice, usesPackages ? 'package' : 'base', perPackage);
 
   const check = validateReceipt(
     {
@@ -70,6 +78,21 @@ export function ReceiveForm({ initialProductId = '', onDone, onCancel }: Receive
   if (Number.isNaN(unitPrice)) errors.unitPrice = 'Ingresa un precio válido, por ejemplo 2.50.';
   const shown = (field: string): string | undefined => (submitted ? errors[field] : undefined);
   const warning = check.warnings.expiryDate;
+  const unitName = product?.unit ?? 'unidad';
+  const priceLabel = usesPackages
+    ? `Precio por caja (USD por caja de ${perPackage})`
+    : `Precio unitario (USD por ${unitName})`;
+  const priceHelp =
+    unitPrice === null || Number.isNaN(unitPrice) || errors.unitPrice
+      ? undefined
+      : [
+          usesPackages ? `= ${formatCurrency(unitPrice)} por ${unitName}` : undefined,
+          baseQuantity !== null && !errors.quantity
+            ? `Total: ${formatCurrency(baseQuantity * unitPrice)}`
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined;
 
   // This lot expires before what is already in stock: it will be used first.
   let expiresEarlier = false;
@@ -170,26 +193,6 @@ export function ReceiveForm({ initialProductId = '', onDone, onCancel }: Receive
           min={date}
           error={shown('expiryDate')}
         />
-        <Select
-          label="Procedencia"
-          value={sourceCode}
-          onChange={setSourceCode}
-          placeholder="Sin especificar"
-          options={data.fundingSources.map((source) => ({
-            value: String(source.code),
-            label: `${source.code} · ${source.name}`,
-          }))}
-          error={shown('sourceCode')}
-        />
-        <TextField
-          label={`Precio unitario (USD por ${product?.unit ?? 'unidad'})`}
-          value={price}
-          onChange={setPrice}
-          maxLength={LIMITS.shortText}
-          inputMode="decimal"
-          placeholder="0.00"
-          error={shown('unitPrice')}
-        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sheet:grid-cols-2">
@@ -218,6 +221,27 @@ export function ReceiveForm({ initialProductId = '', onDone, onCancel }: Receive
             ]}
           />
         ) : null}
+        <TextField
+          label={priceLabel}
+          value={price}
+          onChange={setPrice}
+          maxLength={LIMITS.shortText}
+          inputMode="decimal"
+          placeholder="0.00"
+          help={priceHelp}
+          error={shown('unitPrice')}
+        />
+        <Select
+          label="Procedencia"
+          value={sourceCode}
+          onChange={setSourceCode}
+          placeholder="Sin especificar"
+          options={data.fundingSources.map((source) => ({
+            value: String(source.code),
+            label: `${source.code} · ${source.name}`,
+          }))}
+          error={shown('sourceCode')}
+        />
       </div>
 
       {expiresEarlier ? (
